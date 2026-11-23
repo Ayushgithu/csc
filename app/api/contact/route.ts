@@ -6,7 +6,7 @@ import { centerInfo } from "@/lib/siteData";
 // ---------------------------------------------------------------------------
 // Resend setup (set these in .env / your hosting dashboard)
 //   RESEND_API_KEY      required
-//   RESEND_FROM_EMAIL   e.g. "Pradeep CSC <noreply@yourdomain.com>"  (domain must be verified in Resend)
+//   RESEND_FROM_EMAIL   e.g. "Rajpoot CSC <noreply@yourdomain.com>"  (domain must be verified in Resend)
 //   OWNER_EMAIL         where new leads are delivered
 // Without a verified domain Resend only lets "onboarding@resend.dev" send to the
 // email address of your own Resend account, so customer auto-replies will not arrive.

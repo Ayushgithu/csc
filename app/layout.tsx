@@ -1,20 +1,23 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-// @ts-ignore: side-effect import for global CSS
+import { Public_Sans, Noto_Sans_Devanagari } from "next/font/google";
 import "./globals.css";
-import Header from '@/components/header'
-import Navbar from "./nav";
-import Footer from "./(home)/footer/page";
-import NextTopLoader from 'nextjs-toploader';
+import NextTopLoader from "nextjs-toploader";
+import { LanguageProvider } from "@/lib/site/i18n";
+import Navbar from "@/components/site/Navbar";
+import Footer from "@/components/site/Footer";
+import { WhatsAppButton, BackToTop } from "@/components/site/Floating";
+import MobileBottomNav from "@/components/site/MobileBottomNav";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const publicSans = Public_Sans({
+  variable: "--font-public-sans",
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+const notoDeva = Noto_Sans_Devanagari({
+  variable: "--font-noto-deva",
+  subsets: ["devanagari", "latin"],
+  weight: ["400", "500", "600", "700", "800"],
 });
 
 const siteUrl =
@@ -24,10 +27,11 @@ const siteUrl =
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: "Home - Pradeep CSC",
-  description: "Pradeep CSC & Digital Seva Kendra is a local common service center providing government and digital services to the community. We help citizens with Aadhaar, PAN, utility payments, and many other government-to-citizen services.",
+  title: "Rajpoot CSC & Digital Seva Kendra",
+  description:
+    "Rajpoot CSC & Digital Seva Kendra is a local Common Service Centre providing Aadhaar, PAN, banking, bill payments and other government services. Open all days, 9 AM to 6 PM.",
   // icon.png, apple-icon.png, favicon.ico, opengraph-image.png and twitter-image.png
-  // in this folder are picked up automatically; they all use the CSC logo.
+  // in this folder are picked up automatically.
   icons: {
     icon: [
       { url: "/favicon.ico" },
@@ -37,38 +41,32 @@ export const metadata: Metadata = {
   },
   openGraph: {
     type: "website",
-    siteName: "Pradeep CSC",
-    title: "Pradeep CSC & Digital Seva Kendra",
-    description:
-      "Aadhaar, PAN, bill payments and government services at your local Common Service Centre.",
+    siteName: "Rajpoot CSC",
+    title: "Rajpoot CSC & Digital Seva Kendra",
+    description: "Aadhaar, PAN, bill payments and government services at your local Common Service Centre.",
     images: [{ url: "/opengraph-image.png", width: 1200, height: 630, alt: "CSC logo" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Pradeep CSC & Digital Seva Kendra",
-    description:
-      "Aadhaar, PAN, bill payments and government services at your local Common Service Centre.",
+    title: "Rajpoot CSC & Digital Seva Kendra",
+    description: "Aadhaar, PAN, bill payments and government services at your local Common Service Centre.",
     images: ["/twitter-image.png"],
   },
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" data-scroll-behavior="smooth">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
-        <NextTopLoader />
-        {/* <Header />
-         */}
-        <Navbar />
-        {children}
-        <Footer />
-
+      <body className={`${publicSans.variable} ${notoDeva.variable} site-body bg-white text-slate-900 antialiased selection:bg-[color:var(--brand)] selection:text-white`}>
+        <LanguageProvider>
+          <NextTopLoader color="#0077b6" />
+          <Navbar />
+          {children}
+          <Footer />
+          <WhatsAppButton />
+          <BackToTop />
+          <MobileBottomNav />
+        </LanguageProvider>
       </body>
     </html>
   );

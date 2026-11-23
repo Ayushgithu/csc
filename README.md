@@ -1,36 +1,40 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Rajpoot CSC & Digital Seva Kendra website
 
-## Getting Started
+Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS v4.
 
-First, run the development server:
+## Run
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install        # or pnpm install
+cp .env.example .env.local   # fill in the Resend keys for the contact form
+npm run dev        # http://localhost:3000
+npm run build && npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## What is where
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Page / feature | File |
+| --- | --- |
+| Home (hero, services, documents, portals, tools, how it works, about, FAQ, contact) | `app/page.tsx` + `components/site/*` |
+| Govt. Portal page (23 UP portals, search, categories) | `app/govtPortal/page.tsx`, `components/site/PortalsExplorer.tsx` |
+| Merge Two Image (manual crop, border + spacing, JPG / PDF / print) | `app/mergeTwoImage/page.tsx` |
+| Scan to PDF, Passbook | `app/multiScan`, `app/passbook` |
+| Navbar (notice bar, Tools menu, language switch), footer, WhatsApp button | `components/site/Navbar.tsx`, `Footer.tsx`, `Floating.tsx` |
+| Hindi / English | `lib/site/i18n.tsx` (switch), `lib/site/hi.ts` (Hindi text) |
+| **All website text, address, phone, hours, portals** | `lib/site/data.ts` |
+| Colours and shared styles (`s-btn`, `s-card`, ...) | top of the "Site design" block in `app/globals.css` |
+| Contact form email | `app/api/contact/route.ts` (uses Resend) |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Edit the basics
 
-## Learn More
+- Address, phone, email, hours, notice bar text: `lib/site/data.ts` (`SITE`).
+- Add a government portal: add a line to `PORTALS` in `lib/site/data.ts`.
+- Hindi for new English text: add `"English text": "हिंदी"` to `lib/site/hi.ts`.
+- Brand blue: `--brand` variables in `app/globals.css`.
+- Logo: `public/logo.png`.
 
-To learn more about Next.js, take a look at the following resources:
+## Notes
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Tool pages (merge, scan, passbook) and the payment / dashboard pages are English only.
+- The old home section routes (`/heroSection`, `/gallery`, ...) were removed. `/services`, `/contact`, `/faq` and `/govtPortal` still work.
+- Open hours logic (the "Open now" badge) uses India time, 9 AM to 6 PM, every day. Change `openMinute` / `closeMinute` in `lib/site/data.ts`.

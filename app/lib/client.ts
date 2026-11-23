@@ -27,7 +27,7 @@ if (typeof window !== "undefined") {
   } catch (e) {
     // Swallow init errors on server/build or when env is missing; keep _rtdb null
     // so imports don't throw during SSR.
-    // eslint-disable-next-line no-console
+     
     console.warn("Firebase client initialization skipped:", e);
     _rtdb = null;
   }

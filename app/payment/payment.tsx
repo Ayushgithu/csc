@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { rtdb } from "../lib/client";
-
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -23,8 +21,15 @@ type PendingPaymentDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
+type PendingPayment = {
+  id: string;
+  orderId: string;
+  amount: number | string;
+  expireAt: string;
+  redirectUrl: string;
+};
 export default function PendingPaymentDialog({ open, onOpenChange }: PendingPaymentDialogProps) {
-  const [pending, setPending] = useState<any[]>([]);
+  const [pending, setPending] = useState<PendingPayment[]>([]);
 
  useEffect(() => {
     let cancelled = false;

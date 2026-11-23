@@ -16,7 +16,6 @@ const routes: { path: string; priority: number }[] = [
   { path: "/multiScan", priority: 0.8 },
   { path: "/passbook", priority: 0.6 },
   { path: "/contact", priority: 0.7 },
-  { path: "/gallery", priority: 0.5 },
   { path: "/faq", priority: 0.5 },
 ];
 

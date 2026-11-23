@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { 
   LayoutDashboard, 
   PlusCircle, 
@@ -34,12 +34,6 @@ export default function App() {
   const [showToast, setShowToast] = useState(false);
 
   // --- Handlers ---
-  interface FormData {
-    recipient: string;
-    amount: string;
-    description: string;
-  }
-
   interface PaymentRequest {
     id: string;
     recipient: string;

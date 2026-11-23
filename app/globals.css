@@ -7,7 +7,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-public-sans), var(--font-noto-deva), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -135,4 +135,59 @@ html {
   html {
     scroll-behavior: auto;
   }
+}
+
+
+/* ============================ Site design (Rajpoot CSC) ============================ */
+:root {
+  --brand: #0077b6;
+  --brand-dark: #005f8f;
+  --brand-light: #00a6d6;
+  --brand-rgb: 0 119 182;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--hh, 64px) + 12px);
+}
+
+.site-body {
+  font-family: var(--font-public-sans), var(--font-noto-deva), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+@layer components {
+  .s-brand { color: var(--brand); }
+  .s-btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; border-radius: .375rem; font-weight: 600; transition: .15s; cursor: pointer; }
+  .s-btn-primary { background: var(--brand); color: #fff; }
+  .s-btn-primary:hover { filter: brightness(1.1); }
+  .s-btn-ghost { background: #fff; color: rgb(15 23 42 / .8); border: 1px solid #cbd5e1; }
+  .s-btn-ghost:hover { background: #f8fafc; }
+  .s-tint { background: rgb(var(--brand-rgb) / .08); color: var(--brand); }
+  .s-grad { background: linear-gradient(135deg, var(--brand-dark) 0%, var(--brand) 60%, var(--brand-light) 100%); }
+  .s-card { background: #fff; border: 1px solid #e2e8f0; border-radius: .375rem; }
+  .s-eyebrow { font-size: .75rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--brand); }
+  .s-chip { border-radius: 9999px; padding: .4rem .9rem; font-size: .8125rem; font-weight: 600; border: 1px solid #cbd5e1; background: #fff; color: #334155; transition: .15s; cursor: pointer; }
+  .s-chip:hover { border-color: var(--brand); }
+  .s-chip.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .s-ob { display: inline-flex; align-items: center; gap: .5rem; border-radius: 9999px; padding: .25rem .75rem; font-size: .75rem; font-weight: 700; }
+  .s-ob i { height: .5rem; width: .5rem; border-radius: 9999px; display: inline-block; }
+  .s-ob.on { background: #ecfdf5; color: #047857; } .s-ob.on i { background: #10b981; }
+  .s-ob.off { background: #fef2f2; color: #b91c1c; } .s-ob.off i { background: #ef4444; }
+  .s-check { display: inline-flex; height: 20px; width: 20px; flex: none; align-items: center; justify-content: center; border-radius: 9999px; background: #ecfdf5; }
+  .s-check::after { content: ""; width: 5px; height: 9px; border: solid #10b981; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }
+  .s-input { width: 100%; border: 1px solid #cbd5e1; border-radius: .375rem; padding: .75rem 1rem; font-size: .875rem; outline: none; background: #fff; }
+  .s-input:focus { border-color: var(--brand); box-shadow: 0 0 0 4px #e0f2fe; }
+  details.s-faq > summary { list-style: none; cursor: pointer; }
+  details.s-faq > summary::-webkit-details-marker { display: none; }
+  details.s-faq[open] .s-chev { transform: rotate(180deg); }
+}
+
+/* Phones: 16px inputs stop iOS from zooming in on focus; no sideways scrolling */
+html { -webkit-text-size-adjust: 100%; }
+.site-body { overflow-x: clip; }
+@media (max-width: 640px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  select,
+  textarea { font-size: 16px; }
 }

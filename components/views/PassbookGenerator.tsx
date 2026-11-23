@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element */
 "use client"
 
 import React, { useState } from 'react'
@@ -44,7 +45,7 @@ export default function PassbookGenerator({ onBack }: { onBack: () => void }) {
                 <input type="text" value={details.name} onChange={e => setDetails({ ...details, name: e.target.value })} className="w-full px-3 py-2 border rounded-md text-sm" />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1">Father's Name</label>
+                <label className="block text-xs font-medium text-gray-500 mb-1">Father&apos;s Name</label>
                 <input type="text" value={details.fatherName} onChange={e => setDetails({ ...details, fatherName: e.target.value })} className="w-full px-3 py-2 border rounded-md text-sm" />
               </div>
             </div>
@@ -76,7 +77,7 @@ export default function PassbookGenerator({ onBack }: { onBack: () => void }) {
               <div className="text-right"><p className="text-sm opacity-80">CSP Code: {centerInfo.cscId}</p><p className="text-xs opacity-70">{centerInfo.location}</p></div>
             </div>
             <div className="p-8 flex gap-8">
-              <div className="w-32 flex flex-col items-center gap-2"><div className="w-32 h-40 border-2 border-dashed border-gray-300 bg-gray-50 flex items-center justify-center overflow-hidden">{image ? <img src={image} className="w-full h-full object-cover" /> : <span className="text-gray-400 text-xs text-center px-2">Paste Photo Here</span>}</div><p className="text-[10px] text-gray-500 text-center">Authorized Signatory</p></div>
+              <div className="w-32 flex flex-col items-center gap-2"><div className="w-32 h-40 border-2 border-dashed border-gray-300 bg-gray-50 flex items-center justify-center overflow-hidden">{image ? <img src={image} alt="Customer" className="w-full h-full object-cover" /> : <span className="text-gray-400 text-xs text-center px-2">Paste Photo Here</span>}</div><p className="text-[10px] text-gray-500 text-center">Authorized Signatory</p></div>
               <div className="flex-1"><h2 className="text-xl font-bold text-gray-800 border-b-2 border-gray-200 pb-2 mb-4 uppercase">Identity Card / Mini Passbook</h2><table className="w-full text-sm"><tbody><tr className="border-b border-gray-100"><td className="py-2 text-gray-500 w-1/3 font-medium">Account Holder Name</td><td className="py-2 text-gray-900 font-bold uppercase">{details.name}</td></tr><tr className="border-b border-gray-100"><td className="py-2 text-gray-500 font-medium">Account Number</td><td className="py-2 text-gray-900 font-bold tracking-wider text-lg">{details.accountNo}</td></tr><tr className="border-b border-gray-100"><td className="py-2 text-gray-500 font-medium">IFSC Code</td><td className="py-2 text-gray-900 font-bold">{details.ifsc}</td></tr><tr className="border-b border-gray-100"><td className="py-2 text-gray-500 font-medium">Mobile Number</td><td className="py-2 text-gray-900 font-bold">{details.mobile}</td></tr></tbody></table></div>
             </div>
             <div className="absolute bottom-0 w-full bg-gray-50 border-t border-gray-200 p-4 flex justify-between items-end"><div className="text-xs text-gray-400"><p>Generated at: {centerInfo.centerName}</p><p>Date: {new Date().toLocaleDateString()}</p></div><div className="text-center"><div className="h-12 w-32 border-b border-gray-400 mb-1"></div><p className="text-xs font-bold text-gray-600 uppercase">Bank Official Seal & Sign</p></div></div>

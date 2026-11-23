@@ -4,10 +4,8 @@ import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import {
-    Phone,
     IndianRupee,
     ChevronRight,
-    QrCode,
     Loader2,
     ArrowLeft,
     ShieldCheck,
@@ -30,7 +28,7 @@ export default function App() {
     const onSubmit = async (data: z.infer<typeof requestSchema>) => {
 
         const newTx = {
-            id: Math.random().toString(36).substring(7),
+            id: crypto.randomUUID(),
             ...data,
             // status: 'Success',
             // createdAt: Date.now(),

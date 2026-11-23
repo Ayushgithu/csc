@@ -9,6 +9,7 @@ export default function PortalsPage({ onBack }: { onBack: () => void }) {
     <div className="min-h-screen bg-slate-50 animate-in slide-in-from-right duration-300">
       <div className="relative bg-blue-900 text-white py-16 overflow-hidden">
         <div className="absolute inset-0 z-0">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="https://upload.wikimedia.org/wikipedia/commons/d/d7/Vidhan_Bhavan_Lucknow_1.jpg" alt="Uttar Pradesh Vidhan Bhavan" className="w-full h-full object-cover opacity-40" />
           <div className="absolute inset-0 bg-gradient-to-r from-blue-900/90 to-blue-900/70" />
         </div>
@@ -17,6 +18,7 @@ export default function PortalsPage({ onBack }: { onBack: () => void }) {
             <ArrowRight className="rotate-180 mr-2 group-hover:-translate-x-1 transition" size={20} /> Back to Home
           </button>
           <div className="flex items-center gap-4 mb-4">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="https://upload.wikimedia.org/wikipedia/commons/f/fa/Seal_of_Uttar_Pradesh.svg" alt="UP Seal" className="w-16 h-16 drop-shadow-lg" />
             <div>
               <h1 className="text-3xl md:text-5xl font-bold mb-2 text-white tracking-tight">Uttar Pradesh</h1>

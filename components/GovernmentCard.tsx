@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, ExternalLink, Link2, Link2OffIcon, Star } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { GovernmentPortal } from "@/types/portal";
 interface GovernmentCardProps {
   portal: GovernmentPortal;

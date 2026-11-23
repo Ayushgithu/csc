@@ -4,22 +4,24 @@ import React from 'react'
 import { ChevronRight, CheckCircle2, IndianRupee } from 'lucide-react'
 import Link from 'next/link'
 import { centerInfo, services } from '@/lib/siteData'
+import type { LucideIcon } from 'lucide-react'
 
-const handleScroll = (e: any, targetId: string) => {
+const handleScroll = (e: React.MouseEvent<HTMLAnchorElement>, targetId: string) => {
   e.preventDefault();
   const element = document.getElementById(targetId.replace('#', ''));
   if (element) element.scrollIntoView({ behavior: 'smooth' });
 }
 
-const RevealOnScroll = ({ children, delay = 0, className = "" }: any) => {
+const RevealOnScroll = ({ children, delay = 0, className = "" }: React.PropsWithChildren<{ delay?: number; className?: string }>) => {
   const [isVisible, setIsVisible] = React.useState(false);
-  const ref = React.useRef<any>(null);
+  const ref = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     const obs = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) { setIsVisible(true); obs.unobserve(entry.target); }
     }, { threshold: 0.1 });
-    if (ref.current) obs.observe(ref.current);
-    return () => { if (ref.current) obs.unobserve(ref.current); };
+    const node = ref.current;
+    if (node) obs.observe(node);
+    return () => { if (node) obs.unobserve(node); };
   }, []);
   return (
     <div ref={ref} style={{ transitionDelay: `${delay}ms` }} className={`transition-all duration-1000 transform ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-12'} ${className}`}>
@@ -112,7 +114,7 @@ export default function HomeView() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {services.map((service: any, index: number) => (
+            {services.map((service: { title: string; description: string; icon: LucideIcon; color: string; badge?: string }, index: number) => (
               <RevealOnScroll key={index} delay={index * 100}>
                 <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 group relative overflow-hidden h-full">
                   {service.badge && (<div className="absolute top-4 right-4 bg-orange-100 text-orange-700 text-xs font-bold px-2 py-1 rounded-full uppercase tracking-wider">{service.badge}</div>)}
@@ -129,7 +131,7 @@ export default function HomeView() {
 
       <section id="about" className="py-20 bg-blue-50 border-y border-blue-100">
         <div className="max-w-7xl mx-auto px-4 text-center">
-          <h2 className="text-3xl font-bold mb-8">Why Choose Pradeep CSC?</h2>
+          <h2 className="text-3xl font-bold mb-8">Why Choose Rajpoot CSC?</h2>
           <div className="grid md:grid-cols-3 gap-8">
             <div className="bg-white p-8 rounded-xl shadow-sm h-full">
               <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4 text-blue-600"><CheckCircle2 size={24} /></div>

@@ -2,8 +2,7 @@
 
 import React, { useState } from 'react'
 import Link from 'next/link'
-import { Menu, X, Globe, Printer } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Menu, X } from 'lucide-react'
 
 export default function Header() {
   const [isOpen, setIsOpen] = useState(false)
@@ -13,7 +12,8 @@ export default function Header() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between h-20 items-center">
           <Link href="/" className="flex items-center gap-3">
-            <img src="https://www.digitalindiagov.in/wp-content/uploads/2021/05/images.png" className="w-12 h-12 rounded-lg" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="https://www.digitalindiagov.in/wp-content/uploads/2021/05/images.png" alt="Digital India" className="w-12 h-12 rounded-lg" />
             <div className="flex flex-col">
               <span className="text-xl font-bold text-gray-900 leading-none">Digital Seva</span>
               <span className="text-xs text-blue-600 font-bold tracking-wider mt-1">COMMON SERVICE CENTER</span>

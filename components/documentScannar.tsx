@@ -1,16 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 
 declare global {
     interface Window {
-        cv: any;
+        cv: { onRuntimeInitialized?: () => void };
     }
 }
 
 export default function DocumentScanner() {
     const canvasRef = useRef<HTMLCanvasElement>(null);
-    const [imageSrc, setImageSrc] = useState<string | null>(null);
     const [opencvReady, setOpenCvReady] = useState(false);
 
   useEffect(() => {
@@ -19,7 +18,7 @@ export default function DocumentScanner() {
     script.async = true;
 
     script.onload = () => {
-      window.cv["onRuntimeInitialized"] = () => {
+      window.cv.onRuntimeInitialized = () => {
         setOpenCvReady(true);
         console.log("OpenCV Loaded");
       };
@@ -37,7 +36,6 @@ export default function DocumentScanner() {
 
     reader.onload = () => {
       const src = reader.result as string;
-      setImageSrc(src);
 
       const img = new Image();
 

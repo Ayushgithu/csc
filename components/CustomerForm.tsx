@@ -5,8 +5,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Upload } from "lucide-react";
-import Image from "next/image";
-import { banks } from "@/app/data/banks";
+import { banks, bankCategories } from "@/app/data/banks";
 
 const customerSchema = z.object({
     bank: z.string().min(1, "Select Bank"),
@@ -27,12 +26,35 @@ export default function CustomerForm({
     customer,
     setCustomer,
 }: CustomerFormProps) {
-    const [photo, setPhoto] = useState<string | null>(null);
+    const [bankQuery, setBankQuery] = useState("");
+    const [bankCat, setBankCat] = useState<string>("All");
+
+    // Choosing a bank updates the passbook straight away: logo, colours and the IFSC bank code.
+    // A full IFSC the user already typed is kept; only an empty or auto-filled code is replaced.
+    function selectBank(id: string) {
+        const next = banks.find((b) => b.id === id);
+        if (!next) return;
+        setCustomer((prev) => {
+            const prevPrefix = banks.find((b) => b.id === prev.bank)?.ifscPrefix ?? "";
+            const autoFilled = !prev.ifsc || prev.ifsc.length <= 5 || prev.ifsc === `${prevPrefix}0`;
+            return {
+                ...prev,
+                bank: id,
+                ifsc: autoFilled ? `${next.ifscPrefix}0` : prev.ifsc,
+            };
+        });
+    }
+
+    const selectedBank = banks.find((b) => b.id === customer.bank) ?? banks[0];
+    const shownBanks = banks.filter(
+        (b) =>
+            (bankCat === "All" || (bankCat === "Kiosk banks" ? b.kiosk : b.category === bankCat)) &&
+            b.name.toLowerCase().includes(bankQuery.toLowerCase().trim()),
+    );
 
     const {
         register,
         handleSubmit,
-        watch,
         reset,
         formState: { errors },
     } = useForm<CustomerFormData>({
@@ -59,8 +81,6 @@ export default function CustomerForm({
         reader.onload = () => {
             const image = reader.result as string;
 
-            setPhoto(image);
-
             setCustomer((prev) => ({
                 ...prev,
                 photo: image,
@@ -71,7 +91,7 @@ export default function CustomerForm({
     }
 
     return (
-        <div className="rounded-md bg-white p-5 shadow-sm ">
+        <div className="s-card p-5">
 
             <h2 className="mb-3 text-xl font-semibold">
                 Customer Details
@@ -86,24 +106,63 @@ export default function CustomerForm({
                             Select Bank
                         </label>
 
-                        <select
-                            className="w-full rounded-lg border p-3"
-                            value={customer.bank}
-                            onChange={(e) => {
-                                console.log("Selected Bank:", e.target.value);
+<div className="space-y-2">
+                            <div className="flex items-center gap-3 rounded-md border border-slate-200 bg-slate-50 p-2">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={selectedBank.logo} alt="" className="h-10 w-10 shrink-0 rounded-md" onError={(e) => { e.currentTarget.src = `/banks/${selectedBank.id}.svg`; }} />
+                                <div className="min-w-0">
+                                    <p className="truncate text-sm font-semibold">{selectedBank.name}</p>
+                                    <p className="text-xs text-slate-500">IFSC starts with {selectedBank.ifscPrefix}</p>
+                                </div>
+                            </div>
 
-                                setCustomer((prev) => ({
-                                    ...prev,
-                                    bank: e.target.value,
-                                }));
-                            }}
-                        >
-                            {banks.map((bank) => (
-                                <option key={bank.id} value={bank.id}>
-                                    {bank.name}
-                                </option>
-                            ))}
-                        </select>
+                            <input
+                                type="search"
+                                value={bankQuery}
+                                onChange={(e) => setBankQuery(e.target.value)}
+                                placeholder="Search bank"
+                                className="w-full rounded-md border p-2 text-sm"
+                            />
+
+                            <div className="flex flex-wrap gap-1.5">
+                                {["All", "Kiosk banks", ...bankCategories].map((c) => (
+                                    <button
+                                        key={c}
+                                        type="button"
+                                        onClick={() => setBankCat(c)}
+                                        className={`s-chip${bankCat === c ? " on" : ""}`}
+                                    >
+                                        {c}
+                                    </button>
+                                ))}
+                            </div>
+
+                            <div className="grid max-h-72 grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-4">
+                                {shownBanks.map((bank) => {
+                                    const active = customer.bank === bank.id;
+                                    return (
+                                        <button
+                                            key={bank.id}
+                                            type="button"
+                                            aria-pressed={active}
+                                            onClick={() => selectBank(bank.id)}
+                                            className={`flex flex-col items-center gap-1 rounded-md p-2 text-center text-[11px] font-semibold leading-tight transition ${
+                                                active
+                                                    ? "bg-sky-50 text-[color:var(--brand)] ring-2 ring-[color:var(--brand)]"
+                                                    : "bg-white text-slate-600 ring-1 ring-slate-200 hover:ring-sky-300"
+                                            }`}
+                                        >
+                                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                                            <img src={bank.logo} alt="" className="h-10 w-10 rounded-md" onError={(e) => { e.currentTarget.src = `/banks/${bank.id}.svg`; }} />
+                                            <span className="line-clamp-2">{bank.name}</span>
+                                        </button>
+                                    );
+                                })}
+                                {shownBanks.length === 0 && (
+                                    <p className="col-span-full py-4 text-center text-sm text-slate-500">No bank found</p>
+                                )}
+                            </div>
+                        </div>
                         <p className="text-sm text-red-500">
                             {errors.bank?.message}
                         </p>
@@ -294,7 +353,7 @@ export default function CustomerForm({
 
                 <button
                     type="submit"
-                    className="w-full rounded-sm bg-blue-600 py-2 font-semibold text-sm text-white hover:bg-blue-700"
+                    className="s-btn s-btn-primary w-full py-2 text-sm"
                 >
                     Save Customer
                 </button>

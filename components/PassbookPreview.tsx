@@ -37,6 +37,8 @@ export default function PassbookPreview({
                 allowTaint: false,
                 logging: false,
                 backgroundColor: "#ffffff",
+                // lay the card out at desktop width, so the PDF looks the same when exported from a phone
+                windowWidth: 1280,
             });
 
             const imgData = canvas.toDataURL("image/jpeg", 0.98);
@@ -61,7 +63,7 @@ export default function PassbookPreview({
 
     return (
         <div className="w-full lg:sticky lg:top-5">
-            <div className="rounded-sm bg-white shadow-sm p-4 md:p-6">
+            <div className="s-card p-4 md:p-6">
                 <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                     <div>
                         <h2 className="text-xl font-semibold uppercase tracking-[0.12em] text-slate-900">
@@ -73,7 +75,7 @@ export default function PassbookPreview({
                     </div>
                     <button
                         onClick={handleExportPDF}
-                        className="rounded-sm bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition-colors"
+                        className="s-btn s-btn-primary w-full px-4 py-2 text-sm md:w-auto"
                     >
                         Export PDF
                     </button>
@@ -90,14 +92,14 @@ export default function PassbookPreview({
                     >
                         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                             <div className="flex items-center gap-3">
-                                <div className="flex h-11 w-11 items-center justify-center rounded-sm bg-white p-2 text-slate-900">
+                                <div className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-md bg-white text-slate-900">
                                     {bank.logo ? (
                                         // eslint-disable-next-line @next/next/no-img-element
                                         <img
                                             src={bank.logo}
                                             alt={`${bank.name} logo`}
                                             crossOrigin="anonymous"
-                                            className="max-h-full max-w-full object-contain"
+                                            className="h-full w-full object-contain"
                                             onError={(e) => {
                                                 // Fallback to a generic bank icon if the
                                                 // remote logo fails to load (e.g. blocked,
@@ -175,7 +177,7 @@ export default function PassbookPreview({
                                 />
                                 <DetailRow
                                     label="IFSC Code"
-                                    value={customer.ifsc || `${bank.ifscPrefix}0000001`}
+                                    value={customer.ifsc.length > 5 ? customer.ifsc : `${bank.ifscPrefix}0000001`}
                                 />
                                 <DetailRow
                                     label="Mobile Number"
@@ -189,7 +191,7 @@ export default function PassbookPreview({
                     <div className="border-t border-slate-200 bg-slate-100 px-4 py-4 md:px-5 md:py-4">
                         <div className="flex flex-col gap-2 text-[11px] text-slate-500 sm:flex-row sm:items-center sm:justify-between">
                             <div>
-                                <p>Generated at: Pradeep CSC &amp; Digital Seva Kendra</p>
+                                <p>Generated at: Rajpoot CSC &amp; Digital Seva Kendra</p>
                                 <p>Date: {today}</p>
                             </div>
                             <p className="font-semibold uppercase tracking-[0.2em] text-slate-700">

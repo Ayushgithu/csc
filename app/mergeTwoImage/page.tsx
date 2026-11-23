@@ -1,22 +1,43 @@
 "use client";
+/* eslint-disable @next/next/no-img-element */
 
 import React, { useState, useRef, useEffect } from "react";
+import Link from "next/link";
 import { enhanceScan, detectDocumentBox, ScanMode } from "@/lib/docScan";
+import { buildPdf } from "@/lib/pdfZip";
 
 type Cut = { top: number; bottom: number; left: number; right: number };
 const emptyCut: Cut = { top: 0, bottom: 0, left: 0, right: 0 };
+// Writes the print density into a JPEG (JFIF header) so it opens at real size.
+// 1 card = 85.6 mm wide = 3.37 in, so dpi = card pixels / 3.37
+const setJpegDpi = (uri: string, dpi: number): string => {
+    try {
+        const bin = atob(uri.split(",")[1]);
+        if (bin.charCodeAt(2) !== 0xff || bin.charCodeAt(3) !== 0xe0 || bin.slice(6, 10) !== "JFIF") return uri;
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const d = Math.max(1, Math.min(65535, Math.round(dpi)));
+        bytes[13] = 1; // units: dots per inch
+        bytes[14] = d >> 8;
+        bytes[15] = d & 255;
+        bytes[16] = d >> 8;
+        bytes[17] = d & 255;
+        let out = "";
+        for (let i = 0; i < bytes.length; i++) out += String.fromCharCode(bytes[i]);
+        return "data:image/jpeg;base64," + btoa(out);
+    } catch {
+        return uri;
+    }
+};
 const cutClip = (c: Cut) => `inset(${c.top}% ${c.right}% ${c.bottom}% ${c.left}%)`;
 import {
     Upload,
     Trash2,
     Download,
     FileText,
-    Layers,
     Settings,
     Sparkles,
     RefreshCw,
-    Info,
-    Sliders,
     Scissors,
     RotateCcw,
     Crop,
@@ -24,6 +45,7 @@ import {
     Check,
     Eye,
     ArrowLeftRight,
+    Printer,
 } from "lucide-react";
 
 export default function MergeTwoImage() {
@@ -41,14 +63,17 @@ export default function MergeTwoImage() {
     );
 
     const [layoutDirection, setLayoutDirection] = useState<
-        "vertical" | "horizontal"
+"vertical" | "horizontal"
     >("vertical");
     const [scanMode, setScanMode] = useState<ScanMode>("color"); // document-scan look
     const [cardFit, setCardFit] = useState<boolean>(true); // standard Aadhaar card size
     const [paperSize, setPaperSize] = useState<"a4" | "fit">("fit"); // Default to tight fit for a cleaner look
     const [backgroundColor, setBackgroundColor] = useState<string>("#ffffff");
-    const [paddingSize, setPaddingSize] = useState<number>(0);
-    const [gapSize, setGapSize] = useState<number>(10);
+    const [paddingSize, setPaddingSize] = useState<number>(24);
+    const [gapSize, setGapSize] = useState<number>(40);
+    const [borderOn, setBorderOn] = useState<boolean>(true);
+    const [borderWidth, setBorderWidth] = useState<number>(3);
+    const [borderColor, setBorderColor] = useState<string>("#334155");
 
     const [mergedImage, setMergedImage] = useState<string | null>(null);
     const [mergedSizeKb, setMergedSizeKb] = useState<number | null>(null);
@@ -77,6 +102,8 @@ export default function MergeTwoImage() {
     const [autoCutOnUpload, setAutoCutOnUpload] = useState<boolean>(true);
 
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    // pixel size of the merged page + width of one card in it (used to lay out the PDF)
+    const [mergedMeta, setMergedMeta] = useState<{ w: number; h: number; cardPx: number }>({ w: 0, h: 0, cardPx: 800 });
     const skipAutoCut = useRef(false);
     const frontInputRef = useRef<HTMLInputElement | null>(null);
     const backInputRef = useRef<HTMLInputElement | null>(null);
@@ -283,14 +310,14 @@ export default function MergeTwoImage() {
                     <button
                         type="button"
                         onClick={() => setShowCut((s) => ({ ...s, [side]: !s[side] }))}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 transition hover:text-blue-600"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 transition hover:text-[color:var(--brand)]"
                     >
                         <Crop className="h-3.5 w-3.5" /> {open ? "Hide edge sliders" : "Fine-tune edges"}
                     </button>
                 </div>
 
                 {open && (
-                    <div className="mt-3 space-y-3 rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200">
+                    <div className="mt-3 space-y-3 rounded-md bg-slate-50 p-3 ring-1 ring-slate-200">
                         <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
                             Crop edges margin percent (%)
                         </p>
@@ -305,7 +332,7 @@ export default function MergeTwoImage() {
                                         step={0.5}
                                         value={cut[key]}
                                         onChange={(e) => setCut({ ...cut, [key]: parseFloat(e.target.value) })}
-                                        className="mt-1 w-full accent-blue-600"
+                                        className="mt-1 w-full accent-[#0077b6]"
                                     />
                                 </label>
                             ))}
@@ -315,7 +342,7 @@ export default function MergeTwoImage() {
                                 type="button"
                                 onClick={() => applyCut(side)}
                                 disabled={!hasCut}
-                                className="inline-flex items-center gap-1.5 rounded-full bg-blue-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                                className="inline-flex items-center gap-1.5 rounded-full bg-[color:var(--brand)] px-4 py-2 text-xs font-bold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-slate-300"
                             >
                                 <Check className="h-3.5 w-3.5" /> Apply cut
                             </button>
@@ -331,6 +358,76 @@ export default function MergeTwoImage() {
                 )}
             </div>
         );
+    };
+
+    // ---- Mouse / touch drag crop (drag edges, corners, or the whole window) ----
+    const MIN_CROP_SIZE = 10; // window can never shrink below 10% of the image
+    const cropBoxRef = useRef<HTMLDivElement | null>(null);
+    const [cropDrag, setCropDrag] = useState<{
+        handle: string;
+        startX: number;
+        startY: number;
+        t: number;
+        b: number;
+        l: number;
+        r: number;
+    } | null>(null);
+
+    const startCropDrag = (handle: string) => (e: React.PointerEvent<HTMLElement>) => {
+        e.preventDefault();
+        e.stopPropagation();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setCropDrag({
+            handle,
+            startX: e.clientX,
+            startY: e.clientY,
+            t: cropTop,
+            b: cropBottom,
+            l: cropLeft,
+            r: cropRight,
+        });
+    };
+
+    const moveCropDrag = (e: React.PointerEvent<HTMLElement>) => {
+        const d = cropDrag;
+        const box = cropBoxRef.current;
+        if (!d || !box) return;
+        const rect = box.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const dx = ((e.clientX - d.startX) / rect.width) * 100;
+        const dy = ((e.clientY - d.startY) / rect.height) * 100;
+        const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
+        const round = (v: number) => Math.round(v * 10) / 10;
+
+        let nt = d.t, nb = d.b, nl = d.l, nr = d.r;
+        if (d.handle === "move") {
+            const w = 100 - d.l - d.r;
+            const h = 100 - d.t - d.b;
+            nl = clamp(d.l + dx, 0, 100 - w);
+            nr = 100 - w - nl;
+            nt = clamp(d.t + dy, 0, 100 - h);
+            nb = 100 - h - nt;
+        } else {
+            if (d.handle.includes("n")) nt = clamp(d.t + dy, 0, 100 - d.b - MIN_CROP_SIZE);
+            if (d.handle.includes("s")) nb = clamp(d.b - dy, 0, 100 - d.t - MIN_CROP_SIZE);
+            if (d.handle.includes("w")) nl = clamp(d.l + dx, 0, 100 - d.r - MIN_CROP_SIZE);
+            if (d.handle.includes("e")) nr = clamp(d.r - dx, 0, 100 - d.l - MIN_CROP_SIZE);
+        }
+        setCropTop(round(nt));
+        setCropBottom(round(nb));
+        setCropLeft(round(nl));
+        setCropRight(round(nr));
+    };
+
+    const endCropDrag = () => {
+        setCropDrag(null);
+    };
+
+    const resetCropWindow = () => {
+        setCropTop(0);
+        setCropBottom(0);
+        setCropLeft(0);
+        setCropRight(0);
     };
 
     // Opens visual Manual Crop Modal
@@ -357,18 +454,20 @@ export default function MergeTwoImage() {
             cropSide === "front" ? originalFrontImage : originalBackImage;
         if (!targetSource) return;
 
+        let cancelled = false;
         const img = new Image();
         img.src = targetSource;
         img.onload = () => {
+            if (cancelled) return;
             const canvas = modalPreviewCanvasRef.current;
             if (!canvas) return;
             const ctx = canvas.getContext("2d");
             if (!ctx) return;
 
-            const cropX = img.width * (cropLeft / 100);
-            const cropY = img.height * (cropTop / 100);
-            const cropW = img.width * (1 - (cropLeft + cropRight) / 100);
-            const cropH = img.height * (1 - (cropTop + cropBottom) / 100);
+            const cropX = Math.round(img.width * (cropLeft / 100));
+            const cropY = Math.round(img.height * (cropTop / 100));
+            const cropW = Math.round(img.width * (1 - (cropLeft + cropRight) / 100));
+            const cropH = Math.round(img.height * (1 - (cropTop + cropBottom) / 100));
 
             if (cropW > 0 && cropH > 0) {
                 canvas.width = cropW;
@@ -386,6 +485,9 @@ export default function MergeTwoImage() {
                 );
                 setLiveCropPreviewUrl(canvas.toDataURL("image/png"));
             }
+        };
+        return () => {
+            cancelled = true;
         };
     }, [
         cropTop,
@@ -414,6 +516,7 @@ export default function MergeTwoImage() {
     };
 
     // Smart Object Detection and Edge-Gradient Cropping Algorithm (Optimized to prevent random cutting)
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const handleAutoCropAndRemoveBg = (side: "front" | "back") => {
         const targetSrc =
             side === "front" ? originalFrontImage : originalBackImage;
@@ -481,8 +584,8 @@ export default function MergeTwoImage() {
                 maxY - minY < h * 0.3
             ) {
                 triggerToast(
-                    "Background contrast is too low to auto-detect reliably. Please use Manual Crop.",
-                    "error",
+"Background contrast is too low to auto-detect reliably. Please use Manual Crop.",
+"error",
                 );
                 return;
             }
@@ -537,7 +640,7 @@ export default function MergeTwoImage() {
             setMergedImage(null);
             setMergedSizeKb(null);
             triggerToast(
-                "Auto-crop and background extraction completed safely!",
+"Auto-crop and background extraction completed safely!",
             );
         };
     };
@@ -572,8 +675,8 @@ export default function MergeTwoImage() {
     const generateMergedDocument = async () => {
         if (!frontImage || !backImage) {
             triggerToast(
-                "Please provide both front and back images first.",
-                "error",
+"Please provide both front and back images first.",
+"error",
             );
             return;
         }
@@ -609,10 +712,12 @@ export default function MergeTwoImage() {
 
                 let targetImageWidth = 800; // Optimal base width
                 let maxScaleLoops = 5;
+                let usedWidth = targetImageWidth;
                 let finalImageUri = "";
                 let finalSizeKb = 0;
 
                 while (maxScaleLoops > 0) {
+                    usedWidth = targetImageWidth;
                     const scaleFront = targetImageWidth / imgFront.width;
                     const scaleBack = targetImageWidth / imgBack.width;
 
@@ -653,9 +758,22 @@ export default function MergeTwoImage() {
                     ctx.fillStyle = backgroundColor;
                     ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 
+                    // Border drawn inside each card's own area, so it is never clipped
+                    const strokeCard = (x: number, y: number, w: number, h: number) => {
+                        if (!borderOn || borderWidth <= 0) return;
+                        ctx.strokeStyle = borderColor;
+                        ctx.lineWidth = borderWidth;
+                        ctx.strokeRect(
+                            x + borderWidth / 2,
+                            y + borderWidth / 2,
+                            w - borderWidth,
+                            h - borderWidth,
+                        );
+                    };
+
                     // Card Drawing positions (no header offset applied)
                     if (layoutDirection === "vertical") {
-                        const drawX = (canvasWidth - targetImageWidth) / 2;
+                        const drawX = paddingSize; // start at the left edge
                         const frontY = paddingSize;
                         const backY = frontY + frontH + gapSize;
 
@@ -674,14 +792,13 @@ export default function MergeTwoImage() {
                             backH,
                         );
 
-                        ctx.strokeStyle = "#cbd5e1";
-                        ctx.lineWidth = 1.5;
-                        ctx.strokeRect(drawX, frontY, targetImageWidth, frontH);
-                        ctx.strokeRect(drawX, backY, targetImageWidth, backH);
+                        strokeCard(drawX, frontY, targetImageWidth, frontH);
+                        strokeCard(drawX, backY, targetImageWidth, backH);
                     } else {
                         const totalContentWidth =
                             targetImageWidth * 2 + gapSize;
-                        const startX = (canvasWidth - totalContentWidth) / 2;
+                        void totalContentWidth;
+                        const startX = paddingSize; // start at the top-left corner
                         const drawY = paddingSize;
 
                         ctx.drawImage(
@@ -699,10 +816,8 @@ export default function MergeTwoImage() {
                             backH,
                         );
 
-                        ctx.strokeStyle = "#cbd5e1";
-                        ctx.lineWidth = 1.5;
-                        ctx.strokeRect(startX, drawY, targetImageWidth, frontH);
-                        ctx.strokeRect(
+                        strokeCard(startX, drawY, targetImageWidth, frontH);
+                        strokeCard(
                             startX + targetImageWidth + gapSize,
                             drawY,
                             targetImageWidth,
@@ -744,19 +859,24 @@ export default function MergeTwoImage() {
                     }
                 }
 
+                // Same size as the real Aadhaar card: each card prints at 85.6 x 54 mm
+                if (cardFit) {
+                    finalImageUri = setJpegDpi(finalImageUri, usedWidth / (85.6 / 25.4));
+                }
+                setMergedMeta({ w: canvas.width, h: canvas.height, cardPx: usedWidth });
                 setMergedImage(finalImageUri);
                 setMergedSizeKb(finalSizeKb);
                 setIsMerging(false);
 
                 if (finalSizeKb > 100) {
                     triggerToast(
-                        `Unable to fit perfectly under 100KB. Best fit is ${finalSizeKb}KB.`,
-                        "error",
+`Unable to fit perfectly under 100KB. Best fit is ${finalSizeKb}KB.`,
+"error",
                     );
                 } else {
                     triggerToast(
-                        `Document compiled! Saved at exactly ${finalSizeKb}KB`,
-                        "success",
+`Document compiled! Saved at exactly ${finalSizeKb}KB`,
+"success",
                     );
                 }
             };
@@ -769,15 +889,96 @@ export default function MergeTwoImage() {
         downloadLink.href = mergedImage;
         downloadLink.download = "merged_identity_card.jpg";
         downloadLink.click();
-        triggerToast("Download triggered successfully!");
+        triggerToast("Image downloaded!");
+    };
+
+    // PDF: A4 page, merged cards start at the top-left corner of the page
+    const downloadPdfDocument = () => {
+        if (!mergedImage) return;
+        const { w, h, cardPx } = mergedMeta;
+        if (!w || !h) return;
+
+        const bin = atob(mergedImage.split(",")[1]);
+        const jpeg = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) jpeg[i] = bin.charCodeAt(i);
+
+        const A4W = 595.28;
+        const A4H = 841.89;
+        const margin = 28; // ~10 mm from the top and left edges
+        const CARD_PT = 242.65; // 85.6 mm in points
+
+        let scale = cardFit ? CARD_PT / cardPx : (A4W - margin * 2) / w; // points per pixel
+        scale = Math.min(scale, (A4W - margin * 2) / w, (A4H - margin * 2) / h);
+        const dw = w * scale;
+        const dh = h * scale;
+
+        const pdf = buildPdf([
+            { jpeg, w, h, pw: A4W, ph: A4H, x: margin, y: A4H - margin - dh, dw, dh },
+        ]);
+        const url = URL.createObjectURL(new Blob([pdf.slice()], { type: "application/pdf" }));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "merged_identity_card.pdf";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+        triggerToast("PDF downloaded!");
+    };
+
+    // Print straight from the page: image is placed at the top-left of an A4 sheet,
+    // at real size (each card 85.6 mm wide) when "Aadhaar card size" is on.
+    const printMergedDocument = () => {
+        if (!mergedImage) return;
+        const { w, h, cardPx } = mergedMeta;
+        if (!w || !h) return;
+
+        const A4_W_MM = 210;
+        const A4_H_MM = 297;
+        const MARGIN_MM = 10;
+        let widthMm = cardFit ? (w * 85.6) / cardPx : A4_W_MM - MARGIN_MM * 2;
+        const heightAt = (wm: number) => (wm * h) / w;
+        widthMm = Math.min(widthMm, A4_W_MM - MARGIN_MM * 2);
+        if (heightAt(widthMm) > A4_H_MM - MARGIN_MM * 2) {
+            widthMm = ((A4_H_MM - MARGIN_MM * 2) * w) / h;
+        }
+
+        const frame = document.createElement("iframe");
+        frame.style.cssText =
+"position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+        document.body.appendChild(frame);
+        const doc = frame.contentDocument;
+        if (!doc || !frame.contentWindow) {
+            frame.remove();
+            return;
+        }
+        doc.open();
+        doc.write(
+`<!doctype html><html><head><title>Merged card</title><style>
+@page{size:A4;margin:${MARGIN_MM}mm}
+html,body{margin:0;padding:0}
+img{display:block;width:${widthMm.toFixed(2)}mm;height:auto}
+</style></head><body><img id="m" src="${mergedImage}"></body></html>`,
+        );
+        doc.close();
+        const img = doc.getElementById("m") as HTMLImageElement | null;
+        const go = () => {
+            frame.contentWindow?.focus();
+            frame.contentWindow?.print();
+            setTimeout(() => frame.remove(), 60000);
+        };
+        if (img && !img.complete) img.onload = go;
+        else go();
+    };
+
+    const downloadBoth = () => {
+        downloadFinalDocument();
+        setTimeout(downloadPdfDocument, 400);
     };
 
     const isHorizontal = layoutDirection === "horizontal";
     const posLabel = (n: 1 | 2) =>
         isHorizontal ? (n === 1 ? "Left" : "Right") : n === 1 ? "Top" : "Bottom";
 
-    const card = "rounded-2xl bg-white ring-1 ring-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)]";
-    const stepNum = "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white";
+    const card = "s-card";
 
     const renderSlot = (side: "front" | "back", n: 1 | 2) => {
         const row = !isHorizontal; // stacked layout -> compact row per photo
@@ -788,12 +989,12 @@ export default function MergeTwoImage() {
         const inputRef = side === "front" ? frontInputRef : backInputRef;
         const title = side === "front" ? "Front side" : "Back side";
         const toolBtn =
-            "inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200 transition hover:bg-slate-50 hover:text-blue-700";
+"inline-flex items-center gap-1.5 rounded-md bg-sky-50 px-3 py-1.5 text-xs font-bold text-[color:var(--brand)] ring-1 ring-sky-100 transition hover:bg-[color:var(--brand)] hover:text-white";
 
         return (
             <div className="min-w-0">
                 <div className="mb-2 flex items-center gap-2">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">{n}</span>
+                    <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[color:var(--brand)] text-xs font-bold text-white">{n}</span>
                     <span className="text-sm font-bold text-slate-800">{title}</span>
                     <span className={`rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-500 ${row ? "" : "ml-auto"}`}>
                         {posLabel(n)}
@@ -803,7 +1004,7 @@ export default function MergeTwoImage() {
                 {image ? (
                     <div className={row ? "flex flex-col gap-3 sm:flex-row sm:items-start" : ""}>
                         <div className={row ? "sm:w-64 sm:shrink-0" : ""}>
-                            <div className="flex aspect-[85.6/54] items-center justify-center overflow-hidden rounded-xl bg-slate-100 ring-1 ring-slate-200">
+                            <div className="flex aspect-[85.6/54] items-center justify-center overflow-hidden rounded-md bg-[repeating-conic-gradient(#eef2f7_0_25%,#fff_0_50%)] bg-[length:14px_14px] ring-1 ring-sky-100 ">
                                 <img
                                     src={image}
                                     alt={`${title} preview`}
@@ -834,7 +1035,7 @@ export default function MergeTwoImage() {
                                     onClick={() => clearImage(side)}
                                     title="Remove photo"
                                     aria-label="Remove photo"
-                                    className="inline-flex items-center rounded-lg bg-white px-2.5 py-1.5 text-rose-600 ring-1 ring-slate-200 transition hover:bg-rose-50"
+                                    className="inline-flex items-center rounded-md bg-rose-50 px-3 py-1.5 text-rose-600 ring-1 ring-rose-100 transition hover:bg-rose-600 hover:text-white"
                                 >
                                     <Trash2 className="h-3.5 w-3.5" />
                                 </button>
@@ -853,9 +1054,9 @@ export default function MergeTwoImage() {
                         onKeyDown={(e) => {
                             if (e.key === "Enter" || e.key === " ") inputRef.current?.click();
                         }}
-                        className={`group flex ${row ? "h-28 w-full" : "aspect-[85.6/54]"} cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-4 text-center outline-none transition hover:border-blue-400 hover:bg-blue-50/50 focus:border-blue-500 focus:ring-4 focus:ring-blue-100`}
+                        className={`group flex ${row ? "h-28 w-full" : "aspect-[85.6/54]"} cursor-pointer flex-col items-center justify-center rounded-md border-2 border-dashed border-blue-200 bg-gradient-to-br from-blue-50/80 to-white p-4 text-center outline-none transition hover:border-[#00a6d6] hover:from-blue-50 focus:border-[#00a6d6] focus:ring-4 focus:ring-sky-100`}
                     >
-                        <span className="mb-2 flex h-11 w-11 items-center justify-center rounded-full bg-white text-blue-600 ring-1 ring-slate-200 transition group-hover:bg-blue-600 group-hover:text-white">
+                        <span className="mb-2 flex h-14 w-14 items-center justify-center rounded-md s-grad text-white   transition group-hover:scale-105">
                             <Upload className="h-5 w-5" />
                         </span>
                         <p className="text-sm font-bold text-slate-800">Add {title.toLowerCase()}</p>
@@ -880,7 +1081,7 @@ export default function MergeTwoImage() {
             onClick={swapSides}
             disabled={!frontImage && !backImage}
             title="Swap order"
-            className="flex h-9 w-9 shrink-0 items-center justify-center self-center rounded-full bg-white text-slate-600 ring-1 ring-slate-300 transition hover:bg-blue-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex h-9 w-9 shrink-0 items-center justify-center self-center rounded-full bg-white text-slate-600 ring-1 ring-slate-300 transition hover:bg-sky-50 hover:text-[color:var(--brand)] disabled:cursor-not-allowed disabled:opacity-40"
         >
             <ArrowLeftRight className={`h-4 w-4 ${isHorizontal ? "" : "rotate-90"}`} />
             <span className="sr-only">Swap order</span>
@@ -888,12 +1089,12 @@ export default function MergeTwoImage() {
     );
 
     return (
-        <div className="min-h-screen bg-slate-50 text-slate-900 selection:bg-blue-600 selection:text-white">
+        <div className="min-h-screen bg-gradient-to-b from-sky-50 to-white text-slate-900 selection:bg-[color:var(--brand)] selection:text-white">
             {/* Toast */}
             {feedbackMsg && (
                 <div
                     role="status"
-                    className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2.5 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-xl"
+                    className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2.5 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white "
                 >
                     <span className={`h-2 w-2 rounded-full ${feedbackMsg.type === "success" ? "bg-emerald-400" : "bg-rose-400"}`} />
                     {feedbackMsg.text}
@@ -902,11 +1103,11 @@ export default function MergeTwoImage() {
 
             {/* MANUAL CROP MODAL OVERLAY */}
             {isCropModalOpen && (
-                <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-                    <div className="bg-white rounded-2xl max-w-4xl w-full p-6 shadow-2xl border border-slate-200 flex flex-col gap-5 my-8">
-                        <div className="flex items-center justify-between border-b pb-3">
-                            <h3 className="font-bold text-slate-800 flex items-center gap-2 text-md">
-                                <Crop className="w-5 h-5 text-blue-600" />
+                <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
+                    <div className="bg-white rounded-md overflow-hidden max-w-4xl w-full p-4 sm:p-6 shadow-2xl flex flex-col gap-4 sm:gap-5 my-3 sm:my-8">
+                        <div className="-mx-4 -mt-4 sm:-mx-6 sm:-mt-6 flex items-center justify-between s-grad px-4 sm:px-6 py-4">
+                            <h3 className="font-bold text-white flex items-center gap-2 text-base">
+                                <Crop className="w-5 h-5 text-white/90" />
                                 Precise Manual Crop:{" "}
                                 {cropSide === "front"
                                     ? "Front Side"
@@ -914,7 +1115,7 @@ export default function MergeTwoImage() {
                             </h3>
                             <button
                                 onClick={() => setIsCropModalOpen(false)}
-                                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100"
+                                className="text-white/80 hover:text-white p-1.5 rounded-md hover:bg-white/15"
                             >
                                 <X className="w-5 h-5" />
                             </button>
@@ -928,7 +1129,7 @@ export default function MergeTwoImage() {
                                     Adjust Crop Window
                                 </span>
                                 <div className="bg-slate-950 rounded overflow-hidden p-4 flex items-center justify-center min-h-[260px] relative">
-                                    <div className="relative inline-block max-w-full max-h-[280px]">
+                                    <div ref={cropBoxRef} className="relative inline-block max-w-full max-h-[320px] touch-none select-none">
                                         <img
                                             src={
                                                 cropSide === "front"
@@ -936,7 +1137,7 @@ export default function MergeTwoImage() {
                                                     : originalBackImage || ""
                                             }
                                             alt="Cropping guide workspace"
-                                            className="max-w-full max-h-[240px] object-contain block opacity-90 select-none pointer-events-none rounded"
+                                            className="max-w-full max-h-[300px] object-contain block opacity-90 select-none pointer-events-none rounded"
                                         />
 
                                         {/* Visual crop box overlays simulating shroud */}
@@ -977,16 +1178,65 @@ export default function MergeTwoImage() {
                                             }}
                                         />
 
-                                        {/* Bright crop focal window border */}
+                                        {/* Draggable crop window: drag inside to move, drag edges/corners to resize */}
                                         <div
-                                            className="absolute border-2 border-blue-500 shadow-[0_0_15px_rgba(99,102,241,0.5)] pointer-events-none"
+                                            className="absolute border-2 border-[#00a6d6] shadow-[0_0_15px_rgba(99,102,241,0.5)] cursor-move touch-none"
                                             style={{
                                                 top: `${cropTop}%`,
                                                 bottom: `${cropBottom}%`,
                                                 left: `${cropLeft}%`,
                                                 right: `${cropRight}%`,
                                             }}
-                                        />
+                                            onPointerDown={startCropDrag("move")}
+                                            onPointerMove={moveCropDrag}
+                                            onPointerUp={endCropDrag}
+                                            onPointerCancel={endCropDrag}
+                                        >
+                                            {/* rule-of-thirds guide */}
+                                            <div className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3">
+                                                {Array.from({ length: 9 }).map((_, i) => (
+                                                    <div key={i} className="border border-white/20" />
+                                                ))}
+                                            </div>
+
+                                            {/* Edge handles */}
+                                            {([
+                                                ["n", "-top-3 left-4 right-4 h-6 sm:-top-2 sm:left-3 sm:right-3 sm:h-4 cursor-ns-resize", "left-1/2 top-1/2 h-1.5 w-8 -translate-x-1/2 -translate-y-1/2"],
+                                                ["s", "-bottom-3 left-4 right-4 h-6 sm:-bottom-2 sm:left-3 sm:right-3 sm:h-4 cursor-ns-resize", "left-1/2 top-1/2 h-1.5 w-8 -translate-x-1/2 -translate-y-1/2"],
+                                                ["w", "-left-3 top-4 bottom-4 w-6 sm:-left-2 sm:top-3 sm:bottom-3 sm:w-4 cursor-ew-resize", "left-1/2 top-1/2 h-8 w-1.5 -translate-x-1/2 -translate-y-1/2"],
+                                                ["e", "-right-3 top-4 bottom-4 w-6 sm:-right-2 sm:top-3 sm:bottom-3 sm:w-4 cursor-ew-resize", "left-1/2 top-1/2 h-8 w-1.5 -translate-x-1/2 -translate-y-1/2"],
+                                            ] as [string, string, string][]).map(([h, pos, grip]) => (
+                                                <div
+                                                    key={h}
+                                                    className={`absolute touch-none ${pos}`}
+                                                    onPointerDown={startCropDrag(h)}
+                                                    onPointerMove={moveCropDrag}
+                                                    onPointerUp={endCropDrag}
+                                                    onPointerCancel={endCropDrag}
+                                                >
+                                                    <span className={`pointer-events-none absolute rounded-full bg-white  ring-1 ring-[#0077b6] ${grip}`} />
+                                                </div>
+                                            ))}
+
+                                            {/* Corner handles */}
+                                            {([
+                                                ["nw", "-left-3.5 -top-3.5 sm:-left-2.5 sm:-top-2.5 cursor-nwse-resize"],
+                                                ["ne", "-right-3.5 -top-3.5 sm:-right-2.5 sm:-top-2.5 cursor-nesw-resize"],
+                                                ["sw", "-left-3.5 -bottom-3.5 sm:-left-2.5 sm:-bottom-2.5 cursor-nesw-resize"],
+                                                ["se", "-right-3.5 -bottom-3.5 sm:-right-2.5 sm:-bottom-2.5 cursor-nwse-resize"],
+                                            ] as [string, string][]).map(([h, pos]) => (
+                                                <div
+                                                    key={h}
+                                                    className={`absolute h-7 w-7 sm:h-5 sm:w-5 touch-none ${pos}`}
+                                                    onPointerDown={startCropDrag(h)}
+                                                    onPointerMove={moveCropDrag}
+                                                    onPointerUp={endCropDrag}
+                                                    onPointerCancel={endCropDrag}
+                                                >
+                                                    <span className="pointer-events-none absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-sm border-2 border-[#0077b6] bg-white shadow" />
+                                                </div>
+                                            ))}
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -994,7 +1244,7 @@ export default function MergeTwoImage() {
                             {/* Right Side: LIVE RESULT PREVIEW (Ensures no blind crop) */}
                             <div className="flex flex-col gap-3">
                                 <span className="text-xs font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1.5">
-                                    <Eye className="w-4 h-4 text-blue-600" />
+                                    <Eye className="w-4 h-4 text-[color:var(--brand)]" />
                                     Live Crop Result Preview
                                 </span>
                                 <div className="bg-slate-100 rounded p-4 flex flex-col items-center justify-center min-h-[260px] border border-slate-200">
@@ -1005,7 +1255,7 @@ export default function MergeTwoImage() {
                                                 alt="Live crop preview output"
                                                 className="max-w-full max-h-[220px] object-contain rounded shadow-lg border border-white"
                                             />
-                                            <span className="text-[10px] font-semibold text-blue-600 mt-2 bg-blue-50 px-2 py-0.5 rounded-md">
+                                            <span className="text-[10px] font-semibold text-[color:var(--brand)] mt-2 bg-sky-50 px-2 py-0.5 rounded-md">
                                                 Clean Edge Alignment Guaranteed
                                             </span>
                                         </div>
@@ -1018,89 +1268,24 @@ export default function MergeTwoImage() {
                             </div>
                         </div>
 
-                        {/* Fine Tuning Sliders with Safety Collision Guards */}
-                        <div className="space-y-4 bg-slate-50 p-4 rounded border border-slate-150">
-                            <span className="text-xs font-bold text-slate-500 uppercase tracking-wide block">
-                                Crop Edges Margin Percent (%)
-                            </span>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <div>
-                                    <div className="flex justify-between text-xs font-bold text-slate-600 mb-1">
-                                        <span>Top Edge: {cropTop}%</span>
-                                    </div>
-                                    <input
-                                        type="range"
-                                        min="0"
-                                        max="90"
-                                        value={cropTop}
-                                        onChange={(e) => {
-                                            const val = parseInt(
-                                                e.target.value,
-                                            );
-                                            if (val + cropBottom < 100)
-                                                setCropTop(val);
-                                        }}
-                                        className="w-full accent-blue-600 h-1.5 rounded-md bg-slate-200"
-                                    />
-                                </div>
-                                <div>
-                                    <div className="flex justify-between text-xs font-bold text-slate-600 mb-1">
-                                        <span>Bottom Edge: {cropBottom}%</span>
-                                    </div>
-                                    <input
-                                        type="range"
-                                        min="0"
-                                        max="90"
-                                        value={cropBottom}
-                                        onChange={(e) => {
-                                            const val = parseInt(
-                                                e.target.value,
-                                            );
-                                            if (val + cropTop < 100)
-                                                setCropBottom(val);
-                                        }}
-                                        className="w-full accent-blue-600 h-1.5 rounded-md bg-slate-200"
-                                    />
-                                </div>
-                                <div>
-                                    <div className="flex justify-between text-xs font-bold text-slate-600 mb-1">
-                                        <span>Left Edge: {cropLeft}%</span>
-                                    </div>
-                                    <input
-                                        type="range"
-                                        min="0"
-                                        max="90"
-                                        value={cropLeft}
-                                        onChange={(e) => {
-                                            const val = parseInt(
-                                                e.target.value,
-                                            );
-                                            if (val + cropRight < 100)
-                                                setCropLeft(val);
-                                        }}
-                                        className="w-full accent-blue-600 h-1.5 rounded-md bg-slate-200"
-                                    />
-                                </div>
-                                <div>
-                                    <div className="flex justify-between text-xs font-bold text-slate-600 mb-1">
-                                        <span>Right Edge: {cropRight}%</span>
-                                    </div>
-                                    <input
-                                        type="range"
-                                        min="0"
-                                        max="90"
-                                        value={cropRight}
-                                        onChange={(e) => {
-                                            const val = parseInt(
-                                                e.target.value,
-                                            );
-                                            if (val + cropLeft < 100)
-                                                setCropRight(val);
-                                        }}
-                                        className="w-full accent-blue-600 h-1.5 rounded-md bg-slate-200"
-                                    />
-                                </div>
+                        {/* Drag hint + live readout of how much is being cut from each side */}
+                        <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-3 rounded border border-slate-150">
+                            <div className="text-xs text-slate-600">
+                                <span className="font-bold text-slate-700">Drag with the mouse:</span>{" "}
+                                pull any edge or corner inward to cut that side, or drag inside the box to move it.
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold text-slate-600">
+                                <span className="rounded bg-white px-2 py-1 ring-1 ring-slate-200">Top {cropTop}%</span>
+                                <span className="rounded bg-white px-2 py-1 ring-1 ring-slate-200">Bottom {cropBottom}%</span>
+                                <span className="rounded bg-white px-2 py-1 ring-1 ring-slate-200">Left {cropLeft}%</span>
+                                <span className="rounded bg-white px-2 py-1 ring-1 ring-slate-200">Right {cropRight}%</span>
+                                <button
+                                    type="button"
+                                    onClick={resetCropWindow}
+                                    className="rounded bg-slate-200 px-2.5 py-1 text-slate-700 hover:bg-slate-300"
+                                >
+                                    Reset
+                                </button>
                             </div>
                         </div>
 
@@ -1114,7 +1299,7 @@ export default function MergeTwoImage() {
                             </button>
                             <button
                                 onClick={applyManualCrop}
-                                className="px-5 py-2 text-sm font-bold bg-blue-600 hover:bg-blue-700 text-white rounded transition-all flex items-center gap-2 shadow shadow-blue-100"
+                                className="s-btn s-btn-primary px-6 py-2.5 text-sm"
                             >
                                 <Check className="w-4 h-4" />
                                 Apply Precise Crop
@@ -1124,31 +1309,26 @@ export default function MergeTwoImage() {
                 </div>
             )}
 
-            <main className="mx-auto max-w-6xl px-4 pb-20 pt-28 sm:px-6 lg:px-8">
-                <header className="mb-8 max-w-2xl">
-                    <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-blue-700">
-                        <Layers className="h-4 w-4" /> Card merge tool
-                    </span>
-                    <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-                        Front and back, one clean scan
-                    </h1>
-                    <p className="mt-2 text-slate-600">
-                        Add both sides, pick how they sit on the page, and download a single scanned image under 100 KB.
-                        The merged page keeps the same order you see below.
+            <main className="mx-auto max-w-6xl px-4 pb-20 sm:px-6 lg:px-8" style={{ paddingTop: "calc(var(--hh, 64px) + 2.5rem)" }}>
+                <Link href="/" className="s-brand inline-flex items-center gap-1 text-sm font-semibold hover:underline">
+                    ← Back to home
+                </Link>
+                <header className="mb-8 mt-4 max-w-2xl">
+                    <span className="s-eyebrow">Free tool</span>
+                    <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900/90 sm:text-4xl">Merge Two Image</h1>
+                    <p className="mt-2 text-lg text-slate-900/60">
+                        Add front and back of a card. Download one clean scan at real Aadhaar size, under 100 KB, as image and PDF.
                     </p>
                 </header>
 
-                <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
+                <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
                     {/* LEFT: setup */}
                     <div className="space-y-6">
                         {/* 1. Photos + layout */}
                         <section className={`${card} p-5 sm:p-6`}>
                             <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-                                <div className="flex items-center gap-3">
-                                    <span className={stepNum}>1</span>
-                                    <h2 className="font-bold text-slate-900">Add the photos</h2>
-                                </div>
-                                <div role="group" aria-label="Layout" className="inline-flex rounded-xl bg-slate-100 p-1">
+                                <h2 className="font-bold text-slate-900/90">1. Add the photos</h2>
+                                <div role="group" aria-label="Layout" className="inline-flex rounded-md bg-slate-100 p-1">
                                     {([
                                         ["horizontal", "Left → Right", "Side by side"],
                                         ["vertical", "Top → Bottom", "Stacked"],
@@ -1163,13 +1343,13 @@ export default function MergeTwoImage() {
                                                     setLayoutDirection(value);
                                                     setMergedImage(null);
                                                 }}
-                                                className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold transition ${
-                                                    active ? "bg-white text-blue-700 shadow-sm ring-1 ring-slate-200" : "text-slate-500 hover:text-slate-800"
+                                                className={`flex items-center gap-2 rounded-md px-3.5 py-2 text-xs font-bold transition ${
+                                                    active ? "bg-white text-[color:var(--brand)]  ring-1 ring-slate-200" : "text-slate-500 hover:text-slate-800"
                                                 }`}
                                             >
                                                 <span className={`flex gap-0.5 ${value === "vertical" ? "flex-col" : ""}`}>
-                                                    <span className={`block rounded-[2px] ${value === "vertical" ? "h-1.5 w-4" : "h-3 w-2.5"} ${active ? "bg-blue-600" : "bg-slate-400"}`} />
-                                                    <span className={`block rounded-[2px] ${value === "vertical" ? "h-1.5 w-4" : "h-3 w-2.5"} ${active ? "bg-blue-300" : "bg-slate-300"}`} />
+                                                    <span className={`block rounded-[2px] ${value === "vertical" ? "h-1.5 w-4" : "h-3 w-2.5"} ${active ? "bg-[color:var(--brand)]" : "bg-slate-400"}`} />
+                                                    <span className={`block rounded-[2px] ${value === "vertical" ? "h-1.5 w-4" : "h-3 w-2.5"} ${active ? "bg-sky-300" : "bg-slate-300"}`} />
                                                 </span>
                                                 {title}
                                             </button>
@@ -1191,7 +1371,7 @@ export default function MergeTwoImage() {
                                         type="checkbox"
                                         checked={autoCutOnUpload}
                                         onChange={(e) => setAutoCutOnUpload(e.target.checked)}
-                                        className="h-4 w-4 accent-blue-600"
+                                        className="h-4 w-4 accent-[#0077b6]"
                                     />
                                     Auto-cut after upload
                                 </label>
@@ -1200,38 +1380,39 @@ export default function MergeTwoImage() {
 
                         {/* Scan style */}
                         <section className={`${card} p-5 sm:p-6`}>
-                            <div className="mb-4 flex items-center gap-3">
-                                <span className={stepNum}>2</span>
-                                <h2 className="font-bold text-slate-900">Scan style</h2>
-                            </div>
-                            <div className="flex flex-wrap gap-2">
+                            <h2 className="mb-4 font-bold text-slate-900/90">2. Scan style</h2>
+                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                                 {([
-                                    ["color", "Colour"],
-                                    ["gray", "Grey"],
-                                    ["bw", "Black & white"],
-                                    ["original", "Original"],
-                                ] as [ScanMode, string][]).map(([mode, label]) => (
-                                    <button
-                                        key={mode}
-                                        type="button"
-                                        aria-pressed={scanMode === mode}
-                                        onClick={() => {
-                                            setScanMode(mode);
-                                            setMergedImage(null);
-                                        }}
-                                        className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
-                                            scanMode === mode
-                                                ? "bg-slate-900 text-white"
-                                                : "bg-slate-100 text-slate-600 hover:bg-blue-50 hover:text-blue-700"
-                                        }`}
-                                    >
-                                        {label}
-                                    </button>
-                                ))}
+                                    ["color", "Colour", "bg-gradient-to-br from-rose-400 via-amber-300 to-sky-400"],
+                                    ["gray", "Grey", "bg-gradient-to-br from-slate-300 to-slate-500"],
+                                    ["bw", "Black & white", "bg-[linear-gradient(90deg,#fff_50%,#0f172a_50%)]"],
+                                    ["original", "Original", "bg-[repeating-conic-gradient(#e2e8f0_0_25%,#fff_0_50%)] bg-[length:10px_10px]"],
+                                ] as [ScanMode, string, string][]).map(([mode, label, swatch]) => {
+                                    const active = scanMode === mode;
+                                    return (
+                                        <button
+                                            key={mode}
+                                            type="button"
+                                            aria-pressed={active}
+                                            onClick={() => {
+                                                setScanMode(mode);
+                                                setMergedImage(null);
+                                            }}
+                                            className={`flex flex-col items-center gap-2 rounded-md p-3 text-sm font-bold transition ${
+                                                active
+                                                    ? "bg-sky-50 text-[color:var(--brand)] ring-2 ring-[color:var(--brand)]"
+                                                    : "bg-white text-slate-600 ring-1 ring-slate-200 hover:ring-sky-300"
+                                            }`}
+                                        >
+                                            <span className={`h-10 w-full rounded-md ring-1 ring-black/5 ${swatch}`} />
+                                            {label}
+                                        </button>
+                                    );
+                                })}
                             </div>
 
                             <details className="group mt-5 border-t border-slate-100 pt-4">
-                                <summary className="flex cursor-pointer select-none list-none items-center gap-2 text-sm font-semibold text-slate-600 hover:text-blue-700">
+                                <summary className="flex cursor-pointer select-none list-none items-center gap-2 text-sm font-semibold text-slate-600 hover:text-[color:var(--brand)]">
                                     <Settings className="h-4 w-4" /> More options
                                 </summary>
                                 <div className="mt-4 space-y-5">
@@ -1243,7 +1424,7 @@ export default function MergeTwoImage() {
                                                 setCardFit(e.target.checked);
                                                 setMergedImage(null);
                                             }}
-                                            className="h-4 w-4 accent-blue-600"
+                                            className="h-4 w-4 accent-[#0077b6]"
                                         />
                                         Aadhaar card size (85.6 × 54 mm, both sides equal)
                                     </label>
@@ -1263,9 +1444,9 @@ export default function MergeTwoImage() {
                                                         setPaperSize(v);
                                                         setMergedImage(null);
                                                     }}
-                                                    className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
+                                                    className={`rounded-md px-3 py-2 text-sm font-semibold transition ${
                                                         paperSize === v
-                                                            ? "bg-blue-600 text-white"
+                                                            ? "bg-[color:var(--brand)] text-white"
                                                             : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
                                                     }`}
                                                 >
@@ -1287,7 +1468,7 @@ export default function MergeTwoImage() {
                                                     setPaddingSize(parseInt(e.target.value));
                                                     setMergedImage(null);
                                                 }}
-                                                className="mt-1 w-full accent-blue-600"
+                                                className="mt-1 w-full accent-[#0077b6]"
                                             />
                                         </label>
                                         <label className="block text-xs font-bold text-slate-600">
@@ -1301,9 +1482,54 @@ export default function MergeTwoImage() {
                                                     setGapSize(parseInt(e.target.value));
                                                     setMergedImage(null);
                                                 }}
-                                                className="mt-1 w-full accent-blue-600"
+                                                className="mt-1 w-full accent-[#0077b6]"
                                             />
                                         </label>
+                                    </div>
+
+                                    <div className="space-y-3 rounded-md bg-slate-50 p-3 ring-1 ring-slate-200">
+                                        <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
+                                            <input
+                                                type="checkbox"
+                                                checked={borderOn}
+                                                onChange={(e) => {
+                                                    setBorderOn(e.target.checked);
+                                                    setMergedImage(null);
+                                                }}
+                                                className="h-4 w-4 accent-[#0077b6]"
+                                            />
+                                            Border around each card
+                                        </label>
+                                        {borderOn && (
+                                            <div className="grid grid-cols-2 items-end gap-4">
+                                                <label className="block text-xs font-bold text-slate-600">
+                                                    Border width: {borderWidth}px
+                                                    <input
+                                                        type="range"
+                                                        min={1}
+                                                        max={12}
+                                                        value={borderWidth}
+                                                        onChange={(e) => {
+                                                            setBorderWidth(parseInt(e.target.value));
+                                                            setMergedImage(null);
+                                                        }}
+                                                        className="mt-1 w-full accent-[#0077b6]"
+                                                    />
+                                                </label>
+                                                <label className="flex items-center gap-3 text-xs font-bold text-slate-600">
+                                                    Border colour
+                                                    <input
+                                                        type="color"
+                                                        value={borderColor}
+                                                        onChange={(e) => {
+                                                            setBorderColor(e.target.value);
+                                                            setMergedImage(null);
+                                                        }}
+                                                        className="h-8 w-12 cursor-pointer rounded border border-slate-300"
+                                                    />
+                                                </label>
+                                            </div>
+                                        )}
                                     </div>
 
                                     <label className="flex items-center gap-3 text-xs font-bold text-slate-600">
@@ -1325,10 +1551,10 @@ export default function MergeTwoImage() {
                     </div>
 
                     {/* RIGHT: result */}
-                    <aside className="space-y-4 lg:sticky lg:top-24">
+                    <aside className="space-y-4 lg:sticky lg:top-32">
                         <section className={`${card} p-5 sm:p-6`}>
                             <div className="mb-4 flex items-center justify-between gap-3">
-                                <h2 className="font-bold text-slate-900">Merged result</h2>
+                                <h2 className="font-bold text-slate-900/90">Merged result</h2>
                                 {mergedSizeKb !== null && (
                                     <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${mergedSizeKb <= 100 ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
                                         {mergedSizeKb} KB
@@ -1336,41 +1562,23 @@ export default function MergeTwoImage() {
                                 )}
                             </div>
 
-                            <div className="flex min-h-[260px] items-center justify-center rounded-xl bg-[repeating-conic-gradient(#eef1f6_0_25%,#f8fafc_0_50%)] bg-[length:16px_16px] p-4 ring-1 ring-slate-200">
+                            <div className="flex min-h-[220px] items-center justify-center rounded-md bg-slate-100 p-3 ring-1 ring-slate-200">
                                 {mergedImage ? (
                                     <img
                                         src={mergedImage}
                                         alt="Merged front and back preview"
-                                        className="max-h-[560px] w-full object-contain bg-white shadow-[0_12px_30px_rgba(15,23,42,0.18)]"
+                                        className="max-h-[560px] w-full object-contain bg-white shadow-lg"
                                     />
                                 ) : (
-                                    <div className="max-w-[16rem] p-4 text-center">
-                                        <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-white text-slate-400 ring-1 ring-slate-200">
-                                            <Layers className="h-6 w-6" />
-                                        </span>
-                                        <p className="text-sm font-bold text-slate-800">Nothing merged yet</p>
-                                        <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                                            Add both photos, then tap Merge. Your page shows here, {isHorizontal ? "front on the left" : "front on top"}.
-                                        </p>
-                                    </div>
+                                    <p className="p-4 text-center text-sm text-slate-500">Add both photos, then press Merge.</p>
                                 )}
                             </div>
-
-                            {mergedImage && (
-                                <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-semibold">
-                                    {scanMode !== "original" && <span className="rounded-full bg-blue-50 px-2.5 py-1 text-blue-700">Scanned</span>}
-                                    {cardFit && <span className="rounded-full bg-blue-50 px-2.5 py-1 text-blue-700">Aadhaar size</span>}
-                                    {mergedSizeKb !== null && mergedSizeKb <= 100 && (
-                                        <span className="rounded-full bg-blue-50 px-2.5 py-1 text-blue-700">Under 100 KB</span>
-                                    )}
-                                </div>
-                            )}
 
                             <button
                                 type="button"
                                 disabled={!frontImage || !backImage || isMerging}
                                 onClick={generateMergedDocument}
-                                className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3.5 text-base font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                                className="s-btn s-btn-primary mt-4 w-full px-5 py-3.5 text-base disabled:cursor-not-allowed disabled:opacity-40"
                             >
                                 {isMerging ? (
                                     <>
@@ -1384,13 +1592,74 @@ export default function MergeTwoImage() {
                             </button>
 
                             {mergedImage && (
-                                <button
-                                    type="button"
-                                    onClick={downloadFinalDocument}
-                                    className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-bold text-white transition hover:bg-slate-800"
-                                >
-                                    <Download className="h-4 w-4" /> Download JPG
-                                </button>
+                                <div className="mt-3 space-y-3">
+                                    {(() => {
+                                        const { w, h, cardPx } = mergedMeta;
+                                        if (!w || !h) return null;
+                                        const dpi = cardPx / (85.6 / 25.4);
+                                        const mmW = (w * 85.6) / cardPx;
+                                        const mmH = (h * 85.6) / cardPx;
+                                        // same placement as the PDF / print output: A4, 10 mm from the top-left
+                                        let widthMm = cardFit ? mmW : 190;
+                                        widthMm = Math.min(widthMm, 190);
+                                        if ((widthMm * h) / w > 277) widthMm = (277 * w) / h;
+                                        return (
+                                            <>
+                                                {cardFit && (
+                                                    <div className="rounded-md bg-sky-50 p-3 text-center text-xs font-semibold text-sky-900 ring-1 ring-sky-100">
+                                                        Each card: <b>85.6 × 54 mm</b> · saved at <b>{Math.round(dpi)} dpi</b>
+                                                        <br />
+                                                        Whole image prints at <b>{mmW.toFixed(1)} × {mmH.toFixed(1)} mm</b>
+                                                    </div>
+                                                )}
+                                                <div className="rounded-md bg-slate-50 p-3 ring-1 ring-slate-200">
+                                                    <p className="mb-2 text-center text-[11px] font-bold uppercase tracking-wide text-slate-500">PDF page preview (A4)</p>
+                                                    <div className="relative mx-auto aspect-[210/297] w-[140px] bg-white ring-1 ring-slate-300">
+                                                        <img
+                                                            src={mergedImage}
+                                                            alt=""
+                                                            className="absolute"
+                                                            style={{ left: `${(10 / 210) * 100}%`, top: `${(10 / 297) * 100}%`, width: `${(widthMm / 210) * 100}%` }}
+                                                        />
+                                                    </div>
+                                                </div>
+                                            </>
+                                        );
+                                    })()}
+                                    <button
+                                        type="button"
+                                        onClick={downloadBoth}
+                                        className="s-btn w-full bg-emerald-600 px-5 py-3 text-sm text-white hover:bg-emerald-700"
+                                    >
+                                        <Download className="h-4 w-4" /> Save image + PDF
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={printMergedDocument}
+                                        className="s-btn w-full bg-[color:var(--brand)] px-5 py-3 text-sm text-white hover:brightness-110"
+                                    >
+                                        <Printer className="h-4 w-4" /> Print directly
+                                    </button>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={downloadFinalDocument}
+                                            className="s-btn bg-slate-100 px-4 py-2.5 text-sm text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200"
+                                        >
+                                            <Download className="h-4 w-4" /> JPG
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={downloadPdfDocument}
+                                            className="s-btn bg-slate-100 px-4 py-2.5 text-sm text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200"
+                                        >
+                                            <FileText className="h-4 w-4" /> PDF
+                                        </button>
+                                    </div>
+                                    <p className="text-center text-[11px] text-slate-500">
+                                        Both start from the top-left corner and run left to right.
+                                    </p>
+                                </div>
                             )}
 
                             <p className="mt-3 text-center text-xs text-slate-500">

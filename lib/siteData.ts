@@ -1,12 +1,12 @@
 export const centerInfo = {
   name: "Pradeep Singh Rajpoot",
-  centerName: "Pradeep CSC & Digital Seva Kendra",
+  centerName: "Rajpoot CSC & Digital Seva Kendra",
   cscId: "CSC-ID-XXXX-XXXX",
-  location: "Main Market, Dharampura, Madhya Pradesh",
+  location: "Village Vijaypur, Kulphar Mahoba, Uttar Pradesh – 210426",
   phone: "+91 9584805472",
-  email: "pradeepsinghrajpoot4@zohomail.in",
-  workingHours: "Mon - Sat: 09:00 AM - 07:00 PM",
-  sunday: "Closed",
+  email: "pradeepsinghrajpoot4@gmail.com",
+  workingHours: "Mon - Sun: 09:00 AM - 06:00 PM",
+  sunday: "Open",
   upiId: "pradeep@upi"
 };
 

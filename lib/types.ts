@@ -19,6 +19,8 @@ export interface Bank {
   color: string;
   textColor: string;
   ifscPrefix: string;
+  category?: string;
+  kiosk?: boolean;
 }
 export interface CustomerFormProps {
   customer: CustomerData;
