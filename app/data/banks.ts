@@ -4,7 +4,6 @@ import { Bank } from "@/lib/types";
 // To use an official logo: put the image in /public/banks (for example sbi.png) and change that
 // bank's `logo` to "/banks/sbi.png". If the file is missing the .svg icon is shown instead.
 // `kiosk: true` puts the bank in the "Kiosk banks" filter (banks used on a CSC / AEPS kiosk).
-
 export const bankCategories = ["Public sector", "Private", "Payments & small finance", "Rural bank", "Merged banks (old passbooks)"] as const;
 
 export const banks: Bank[] = [
